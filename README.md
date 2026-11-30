@@ -1,44 +1,67 @@
-# YAFAR — Yet Another Fortnite AFK Reminder
+# YAFAR: Yet Another Fortnite AFK Reminder
 
-**YAFAR** is a lightweight, unofficial Windows reminder utility for Fortnite players. It provides two independent, recurring timers for Gold XP Coins and AFK reminders. No installation or administrator privileges are required.
+![YAFAR logo](Assets/logo.ico)
+
+[![Release](https://img.shields.io/github/v/release/BraVRom/Yafar-afk)](https://github.com/BraVRom/Yafar-afk/releases/latest)
+![Platform](https://img.shields.io/badge/platform-Windows-blue)
+[![License](https://img.shields.io/github/license/BraVRom/Yafar-afk)](LICENSE)
+
+YAFAR is a lightweight, portable Windows application that reminds Fortnite players to collect Gold XP Coins and move their character in Creative maps. Set your timers and let YAFAR handle the reminders.
+
+**[Download the latest release](https://github.com/BraVRom/Yafar-afk/releases/latest)**
+
+## Screenshots
+
+![YAFAR main window](screenshots/1.png)
+
+<details>
+<summary>More screenshots</summary>
+
+![Timer interface](screenshots/2.png)
+
+![YAFAR running alongside Fortnite](screenshots/3.png)
+
+</details>
+
+These screenshots show the original interface. Version 1.1.0 adds language and display options.
 
 ## Features
 
-- Independent Gold Coins and AFK reminders, with configurable intervals (up to 120 minutes).
-- Visual pop-up notifications and sound alerts.
-- Optional **Always on top** mode.
-- English and Spanish interface, switchable without restarting.
+- Independent, recurring Gold Coins and AFK reminders.
+- Custom intervals of up to 120 minutes.
+- Visual notifications and sound alerts.
+- Optional Always on Top mode.
+- English and Spanish support with instant language switching.
 - Compact mode for a smaller window.
-- Portable distribution and open-source PowerShell/WPF implementation.
+- Portable executable with no installation or administrator privileges required.
 
-YAFAR is a reminder only. It does not detect actual player inactivity, simulate keyboard or mouse input, read game memory, inject code or collect XP automatically. Timer intervals are user-configured and may not match the rules of every Creative map. YAFAR is not affiliated with Epic Games; compatibility with any anti-cheat system is not guaranteed.
+## Getting started
 
-## Download and use
-
-1. Download the portable ZIP from [GitHub Releases](https://github.com/BraVRom/Yafar-afk/releases).
-2. Extract the entire archive into a folder.
-3. Run `Yafar.exe` and set the desired intervals in minutes.
-4. Start either timer or both. Each timer repeats until stopped.
-5. Choose **EN / ES**, **Always on top** or **Compact** as desired.
+1. Download the portable ZIP from [GitHub Releases](https://github.com/BraVRom/Yafar-afk/releases/latest).
+2. Extract the entire archive.
+3. Run `Yafar.exe`.
+4. Enter the desired intervals in minutes and start either timer or both.
+5. Select EN or ES, Always on Top or Compact mode as needed.
 
 Keep the `Assets` folder next to the executable:
 
 ```text
 YAFAR/
-├── Yafar.exe
-└── Assets/
-    ├── background.png
-    ├── xp.png
-    ├── logo.ico
-    └── reminder.wav
+|-- Yafar.exe
+`-- Assets/
+    |-- background.png
+    |-- xp.png
+    |-- logo.ico
+    `-- reminder.wav
 ```
 
-The reminder window stays above normal desktop windows when pinned. Exclusive fullscreen applications may still cover it.
+Timers repeat until stopped. Exclusive fullscreen applications may cover the pinned window.
 
 ## Requirements
 
-- Windows 10 or Windows 11 with Windows PowerShell 5.1 and .NET Framework/WPF.
-- No installation or administrator privileges for normal use.
+- Windows 10 or Windows 11.
+- Windows PowerShell 5.1 and .NET Framework/WPF.
+- No administrator privileges for normal use.
 
 ## Run from source
 
@@ -48,11 +71,11 @@ Open Windows PowerShell in the repository folder:
 powershell.exe -STA -File .\Yafar.ps1
 ```
 
-If your execution policy blocks the downloaded script, review its contents before running it with a process-only policy override.
+If execution is blocked, review the script before using a process-only execution policy override.
 
-## Build the portable executable
+## Build from source
 
-From Windows PowerShell 5.1:
+Using Windows PowerShell 5.1:
 
 ```powershell
 Install-Module ps2exe -Scope CurrentUser
@@ -60,18 +83,25 @@ Import-Module ps2exe
 .\Build.ps1
 ```
 
-The build script creates `Yafar.exe` and a portable ZIP under `dist/`. PS2EXE is required for building, not for running the packaged utility.
+The build script creates `Yafar.exe` in the project folder and a portable ZIP with its SHA256 checksum in `dist/`. PS2EXE is only required to build the application.
 
-## Antivirus notices
+## FAQ
 
-Unsigned executables packaged with PS2EXE may trigger heuristic or reputation-based alerts. An alert is not automatically a false positive. Review the [source code](Yafar.ps1), build it yourself if preferred, and follow your security software's guidance. Builds are not guaranteed to be byte-for-byte identical.
+**Does YAFAR automate gameplay?**
 
-## Contributing
+No. It only displays reminders at user-defined intervals. It does not detect actual player inactivity, simulate input, read game memory or collect XP automatically. YAFAR is unofficial and anti-cheat compatibility is not guaranteed.
 
-Bug reports and feature requests are welcome via [GitHub Issues](https://github.com/BraVRom/Yafar-afk/issues).
+**Why might antivirus software flag the executable?**
 
-## License and author
+Unsigned executables packaged using PS2EXE may trigger heuristic or reputation-based alerts. Review the [source code](Yafar.ps1), check the release checksum and build it yourself if preferred. An alert is not necessarily a false positive, and builds may not be byte-for-byte identical.
 
-Source code is licensed under the [MIT License](LICENSE). Third-party artwork and trademarks remain subject to their respective rights.
+## Project
+
+- [Changelog](CHANGELOG.md)
+- [Report a bug or suggest a feature](https://github.com/BraVRom/Yafar-afk/issues)
+- [Source code](Yafar.ps1)
+- [MIT License](LICENSE)
+
+Third-party artwork and trademarks belong to their respective owners. YAFAR is not affiliated with Epic Games.
 
 Developed by **[Br4hx](https://github.com/BraVRom)**.
