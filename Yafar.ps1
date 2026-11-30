@@ -1,443 +1,181 @@
-﻿Add-Type -AssemblyName PresentationFramework 
-Add-Type -AssemblyName WindowsBase
-Add-Type -AssemblyName System.Drawing
-Add-Type -AssemblyName System.Windows.Forms
+﻿# YAFAR - Yet Another Fortnite AFK Reminder | Br4hx | MIT
+# Windows PowerShell 5.1, WPF. Run with -STA.
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
-# ---------------------------------------------------------
-# Initialization
-# ---------------------------------------------------------
-
-# Create main window (WPF)
-$window = New-Object System.Windows.Window
-$window.Title = "YAFAR: Yet Another Fortnite AFK Reminder"
-# CORE: Ancho ajustado
-$window.Width = 290
-# CORE: Altura ajustada
-$window.Height = 470
-# Restringe la ventana a solo poder cerrarse. Minimizar y Maximizar están deshabilitados.
-$window.ResizeMode = "NoResize" 
-$window.WindowStartupLocation = "CenterScreen"
-
-# Main Grid
-$mainGrid = New-Object System.Windows.Controls.Grid
-$window.Content = $mainGrid
-
-# ---------------------------------------------------------
-# UI and Styles
-# ---------------------------------------------------------
-
-# Background image
-$assetsPath = Join-Path (Get-Location) "Assets"
-if (-not (Test-Path $assetsPath)) { New-Item -ItemType Directory -Path $assetsPath | Out-Null }
-$bgPath = Join-Path $assetsPath "background.png"
-
-if (Test-Path $bgPath) {
-    $bgBrush = New-Object System.Windows.Media.ImageBrush
-    $imgBg = New-Object System.Windows.Media.Imaging.BitmapImage
-    $imgBg.BeginInit()
-    $imgBg.UriSource = New-Object System.Uri($bgPath, [System.UriKind]::Absolute)
-    $imgBg.EndInit()
-    $bgBrush.ImageSource = $imgBg
-    $bgBrush.Stretch = "UniformToFill"
-    $bgBrush.AlignmentX = "Center"
-    $bgBrush.AlignmentY = "Center"
-    $mainGrid.Background = $bgBrush
-} else {
-    $mainGrid.Background = [System.Windows.Media.Brushes]::Black
+$basePath = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($basePath)) {
+    $basePath = [IO.Path]::GetDirectoryName([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName)
 }
+$assetsPath = Join-Path $basePath 'Assets'
 
-# Semi-transparent black overlay
-$overlay = New-Object System.Windows.Shapes.Rectangle
-$overlay.Fill = [System.Windows.Media.Brushes]::Black
-$overlay.Opacity = 0.5
-$overlay.HorizontalAlignment = "Stretch"
-$overlay.VerticalAlignment = "Stretch"
-$mainGrid.Children.Add($overlay) | Out-Null 
-
-# Content Grid
-$grid = New-Object System.Windows.Controls.Grid
-$grid.Margin = 20
-$mainGrid.Children.Add($grid) | Out-Null 
-
-## Se definen 4 columnas para centrar el input:
-$col1 = New-Object System.Windows.Controls.ColumnDefinition; $col1.Width = "*" # Espacio Flexible Izquierda
-$col2 = New-Object System.Windows.Controls.ColumnDefinition; $col2.Width = "Auto" # Columna para el input (número)
-$col3 = New-Object System.Windows.Controls.ColumnDefinition; $col3.Width = "Auto" # Columna para la etiqueta "Mins"
-$col4 = New-Object System.Windows.Controls.ColumnDefinition; $col4.Width = "*" # Espacio Flexible Derecha
-
-$grid.ColumnDefinitions.Add($col1) | Out-Null 
-$grid.ColumnDefinitions.Add($col2) | Out-Null 
-$grid.ColumnDefinitions.Add($col3) | Out-Null 
-$grid.ColumnDefinitions.Add($col4) | Out-Null 
-
-for ($i = 0; $i -lt 10; $i++) {
-    $row = New-Object System.Windows.Controls.RowDefinition
-    $row.Height = "Auto"
-    $grid.RowDefinitions.Add($row) | Out-Null 
+$translations = @{
+    en = @{
+        Title = 'YAFAR - Fortnite AFK Reminder'; Coins = 'Gold Coins Reminder'; Afk = 'AFK Reminder'; Min = 'Mins'
+        CoinsStart = 'Start Coins Timer'; CoinsStop = 'Stop Coins Timer'; AfkStart = 'Start AFK Timer'; AfkStop = 'Stop AFK Timer'
+        Pin = 'Always on top'; Compact = 'Compact'; Invalid = 'Enter a duration between 1 second and 120 minutes (in minutes).'
+        Error = 'Input Error'; CoinsAlert = 'Time to collect your Gold Coins!'; AfkAlert = 'Move your character!'
+        Egg = 'Easter Egg Triggered! Rick-Rolled!'; Secret = 'Secret'
+    }
+    es = @{
+        Title = 'YAFAR - Recordatorio AFK de Fortnite'; Coins = 'Recordatorio de monedas de oro'; Afk = 'Recordatorio AFK'; Min = 'Min'
+        CoinsStart = 'Iniciar monedas'; CoinsStop = 'Detener monedas'; AfkStart = 'Iniciar AFK'; AfkStop = 'Detener AFK'
+        Pin = 'Siempre visible'; Compact = 'Compacto'; Invalid = 'Introduce una duración de entre 1 segundo y 120 minutos (en minutos).'
+        Error = 'Error de entrada'; CoinsAlert = '¡Es hora de recoger tus monedas de oro!'; AfkAlert = '¡Mueve a tu personaje!'
+        Egg = '¡Easter egg desbloqueado! ¡Rickroll!'; Secret = 'Secreto'
+    }
 }
+$script:strings = $translations.en
 
-$fontFamily = "Helvetica"
-$foreground = "Yellow"
-
-# Window Icon
-$iconPath = Join-Path $assetsPath "logo.ico"
-if (Test-Path $iconPath) {
-    $window.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create((New-Object System.Uri($iconPath, [System.UriKind]::Absolute)))
+[xml]$xaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="340" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
+        Background="Black" FontFamily="Segoe UI" Foreground="White">
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="Black"/><Setter Property="Foreground" Value="Yellow"/>
+      <Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Height" Value="40"/><Setter Property="MinWidth" Value="210"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="Padding" Value="8,0"/>
+    </Style>
+    <Style TargetType="CheckBox"><Setter Property="Foreground" Value="White"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style TargetType="TextBox"><Setter Property="Width" Value="70"/><Setter Property="FontSize" Value="16"/><Setter Property="TextAlignment" Value="Center"/></Style>
+    <Style x:Key="TimerLabel" TargetType="TextBlock"><Setter Property="Foreground" Value="Yellow"/><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+  </Window.Resources>
+  <Grid x:Name="Root" Background="Black">
+    <Border Background="#85000000"/>
+    <StackPanel x:Name="ContentPanel" Margin="18">
+      <Image x:Name="XpImage" Width="96" Height="96" Stretch="Uniform" Cursor="Hand" Margin="0,0,0,8"/>
+      <TextBlock x:Name="CoinsLabel" Style="{StaticResource TimerLabel}" Margin="0,6,0,5"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,6">
+        <TextBox x:Name="CoinsInput" Text="10"/><TextBlock x:Name="CoinsUnit" Foreground="Yellow" VerticalAlignment="Center" Margin="5,0,0,0"/>
+      </StackPanel>
+      <Button x:Name="CoinsButton" Margin="0,4,0,8"/>
+      <TextBlock x:Name="AfkLabel" Style="{StaticResource TimerLabel}" Margin="0,6,0,5"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,6">
+        <TextBox x:Name="AfkInput" Text="14"/><TextBlock x:Name="AfkUnit" Foreground="Yellow" VerticalAlignment="Center" Margin="5,0,0,0"/>
+      </StackPanel>
+      <Button x:Name="AfkButton" Margin="0,4,0,8"/>
+      <WrapPanel HorizontalAlignment="Center" Margin="0,6,0,2">
+        <ComboBox x:Name="Language" Width="48" SelectedIndex="0" Margin="0,0,8,0"><ComboBoxItem Content="EN"/><ComboBoxItem Content="ES"/></ComboBox>
+        <CheckBox x:Name="Pin" Margin="0,0,8,0"/>
+        <CheckBox x:Name="Compact"/>
+      </WrapPanel>
+      <TextBlock x:Name="Footer" Text="By Br4hx - github.com/BraVRom" HorizontalAlignment="Center" Foreground="White" Cursor="Hand" FontSize="11" Margin="0,10,0,0"/>
+    </StackPanel>
+  </Grid>
+</Window>
+'@
+$reader = New-Object System.Xml.XmlNodeReader $xaml
+$window = [Windows.Markup.XamlReader]::Load($reader)
+$reader.Close()
+$ui = @{}
+foreach ($name in @('Root','ContentPanel','XpImage','CoinsLabel','CoinsInput','CoinsUnit','CoinsButton','AfkLabel','AfkInput','AfkUnit','AfkButton','Language','Pin','Compact','Footer')) {
+    $ui[$name] = $window.FindName($name)
 }
-
-# ---------------------------------------------------------
-# XP Image (Easter Egg Logic)
-# ---------------------------------------------------------
-
-# Click counter variable for Easter Egg
-$script:xpClickCount = 0
-
-$rickrollUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-
-$xpPath = Join-Path $assetsPath "xp.png"
-if (Test-Path $xpPath) {
-    $imgXP = New-Object System.Windows.Controls.Image
-    $bmpXP = New-Object System.Windows.Media.Imaging.BitmapImage
-    $bmpXP.BeginInit()
-    $bmpXP.UriSource = New-Object System.Uri($xpPath, [System.UriKind]::Absolute)
-    $bmpXP.CacheOption = "OnLoad"
-    $bmpXP.CreateOptions = "IgnoreImageCache"
-    $bmpXP.EndInit()
-    
-    $imgXP.Source = $bmpXP
-    $imgXP.HorizontalAlignment = "Center"
-    $imgXP.VerticalAlignment = "Top"
-    $imgXP.Margin = "0,0,0,10"
-    $imgXP.MaxHeight = 96
-    $imgXP.MaxWidth = 96
-    $imgXP.Stretch = "Uniform"
-
-    $imgXP.Cursor = [System.Windows.Input.Cursors]::Hand
-    
-    # Mouse click handler for Easter Egg
-    $imgXP.Add_MouseLeftButtonDown({
-        $script:xpClickCount++
-        
-        # Check if the magic number is reached (13 clicks)
-        if ($script:xpClickCount -eq 13) {
-            Start-Process $rickrollUrl
-            
-            # Reset the counter
-            $script:xpClickCount = 0
-            
-            [System.Windows.MessageBox]::Show("Easter Egg Triggered! Rick-Rolled!", "Secret", 'OK', 'Information') | Out-Null
-        }
-    })
-
-    $grid.Children.Add($imgXP) | Out-Null 
-    # Ocupa las 4 columnas para que quede centrado
-    [System.Windows.Controls.Grid]::SetRow($imgXP,0)
-    [System.Windows.Controls.Grid]::SetColumnSpan($imgXP, 4)
+function Read-Bitmap([string]$path) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+    try {
+        $bmp = New-Object Windows.Media.Imaging.BitmapImage
+        $bmp.BeginInit(); $bmp.CacheOption = 'OnLoad'; $bmp.UriSource = [Uri]$path; $bmp.EndInit(); $bmp.Freeze()
+        return $bmp
+    } catch { return $null }
 }
-
-# ---------------------------------------------------------
-# DropShadow Effect for Text Contrast
-# ---------------------------------------------------------
-$textShadow = New-Object System.Windows.Media.Effects.DropShadowEffect
-$textShadow.Color = [System.Windows.Media.Colors]::Black
-$textShadow.Direction = 270
-$textShadow.ShadowDepth = 2
-$textShadow.Opacity = 0.8
-$textShadow.BlurRadius = 3
-
-
-# ---------------------------------------------------------
-# Standard UI Elements 
-# ---------------------------------------------------------
-
-# Coins Timer Label
-$labelCoins = New-Object System.Windows.Controls.TextBlock
-$labelCoins.Text = "Countdown for Gold Coins:"
-$labelCoins.FontFamily = $fontFamily
-$labelCoins.FontWeight = "Bold"
-$labelCoins.FontSize = 14
-$labelCoins.Foreground = $foreground
-$labelCoins.Effect = $textShadow
-$labelCoins.HorizontalAlignment = "Center"
-$labelCoins.Margin = "0,10,0,5"
-$grid.Children.Add($labelCoins) | Out-Null 
-[System.Windows.Controls.Grid]::SetRow($labelCoins,1)
-[System.Windows.Controls.Grid]::SetColumnSpan($labelCoins, 4)
-
-# Coins Timer Input
-$inputCoins = New-Object System.Windows.Controls.TextBox
-$inputCoins.Text = "10" 
-$inputCoins.FontFamily = $fontFamily
-$inputCoins.FontWeight = "Bold"
-$inputCoins.FontSize = 16
-$inputCoins.Width = 80
-$inputCoins.Margin = "0,0,0,10"
-$inputCoins.HorizontalAlignment = "Center" 
-$grid.Children.Add($inputCoins) | Out-Null 
-[System.Windows.Controls.Grid]::SetRow($inputCoins,2)
-[System.Windows.Controls.Grid]::SetColumn($inputCoins, 1)
-
-# Unidad para Coins (Mins)
-$unitCoins = New-Object System.Windows.Controls.TextBlock
-$unitCoins.Text = "Mins"
-$unitCoins.FontFamily = $fontFamily
-$unitCoins.FontWeight = "Bold"
-$unitCoins.FontSize = 16
-$unitCoins.Foreground = $foreground
-$unitCoins.HorizontalAlignment = "Left" 
-$unitCoins.VerticalAlignment = "Center"
-$unitCoins.Margin = "5,0,0,10"
-$grid.Children.Add($unitCoins) | Out-Null 
-[System.Windows.Controls.Grid]::SetRow($unitCoins,2)
-[System.Windows.Controls.Grid]::SetColumn($unitCoins, 2)
-
-# Start Coins Timer Button
-$buttonCoins = New-Object System.Windows.Controls.Button
-$buttonCoins.Content = "Start Coins Timer"
-$buttonCoins.FontFamily = $fontFamily
-$buttonCoins.FontWeight = "Bold"
-$buttonCoins.FontSize = 16
-$buttonCoins.Width = 150
-$buttonCoins.Height = 40
-$buttonCoins.Background = [System.Windows.Media.Brushes]::Black
-$buttonCoins.Foreground = [System.Windows.Media.Brushes]::Yellow
-$buttonCoins.Margin = "0,10,0,10"
-$buttonCoins.Tag = $false
-$buttonCoins.HorizontalAlignment = "Center"
-$grid.Children.Add($buttonCoins) | Out-Null 
-[System.Windows.Controls.Grid]::SetRow($buttonCoins,3)
-[System.Windows.Controls.Grid]::SetColumnSpan($buttonCoins, 4)
-
-
-# AFK Countdown Label
-$labelAFK = New-Object System.Windows.Controls.TextBlock
-$labelAFK.Text = "AFK Countdown:"
-$labelAFK.FontFamily = $fontFamily
-$labelAFK.FontWeight = "Bold"
-$labelAFK.FontSize = 14
-$labelAFK.Foreground = $foreground
-$labelAFK.Effect = $textShadow
-$labelAFK.HorizontalAlignment = "Center"
-$labelAFK.Margin = "0,10,0,5"
-$grid.Children.Add($labelAFK) | Out-Null 
-[System.Windows.Controls.Grid]::SetRow($labelAFK,4)
-[System.Windows.Controls.Grid]::SetColumnSpan($labelAFK, 4)
-
-# AFK Timer Input
-$inputAFK = New-Object System.Windows.Controls.TextBox
-$inputAFK.Text = "14" 
-$inputAFK.FontFamily = $fontFamily
-$inputAFK.FontWeight = "Bold"
-$inputAFK.FontSize = 16
-$inputAFK.Width = 80
-$inputAFK.Margin = "0,0,0,10"
-$inputAFK.HorizontalAlignment = "Center"
-$grid.Children.Add($inputAFK) | Out-Null 
-[System.Windows.Controls.Grid]::SetRow($inputAFK,5)
-[System.Windows.Controls.Grid]::SetColumn($inputAFK, 1)
-
-# Unidad para AFK (Mins)
-$unitAFK = New-Object System.Windows.Controls.TextBlock
-$unitAFK.Text = "Mins"
-$unitAFK.FontFamily = $fontFamily
-$unitAFK.FontWeight = "Bold"
-$unitAFK.FontSize = 16
-$unitAFK.Foreground = $foreground
-$unitAFK.HorizontalAlignment = "Left" 
-$unitAFK.VerticalAlignment = "Center"
-$unitAFK.Margin = "5,0,0,10"
-$grid.Children.Add($unitAFK) | Out-Null 
-[System.Windows.Controls.Grid]::SetRow($unitAFK,5)
-[System.Windows.Controls.Grid]::SetColumn($unitAFK, 2)
-
-# Start AFK Timer Button
-$buttonAFK = New-Object System.Windows.Controls.Button
-$buttonAFK.Content = "Start AFK Timer"
-$buttonAFK.FontFamily = $fontFamily
-$buttonAFK.FontWeight = "Bold"
-$buttonAFK.FontSize = 16
-$buttonAFK.Width = 150
-$buttonAFK.Height = 40
-$buttonAFK.Background = [System.Windows.Media.Brushes]::Black
-$buttonAFK.Foreground = [System.Windows.Media.Brushes]::Yellow
-$buttonAFK.Margin = "0,10,0,10"
-$buttonAFK.Tag = $false
-$buttonAFK.HorizontalAlignment = "Center"
-$grid.Children.Add($buttonAFK) | Out-Null 
-[System.Windows.Controls.Grid]::SetRow($buttonAFK,6)
-[System.Windows.Controls.Grid]::SetColumnSpan($buttonAFK, 4)
-
-# Footer
-$footer = New-Object System.Windows.Controls.TextBlock
-$footer.Text = "By Br4hx - https://github.com/BraVRom"
-$footer.FontFamily = $fontFamily
-$footer.FontSize = 12
-$footer.Foreground = [System.Windows.Media.Brushes]::White
-$footer.HorizontalAlignment = "Center"
-$footer.VerticalAlignment = "Bottom"
-$footer.Cursor = [System.Windows.Input.Cursors]::Hand
-$footer.Margin = "0,0,0,0"
-$footer.Add_MouseLeftButtonUp({ Start-Process "https://github.com/BraVRom" })
-$mainGrid.Children.Add($footer) | Out-Null 
-[System.Windows.Controls.Grid]::SetRow($footer, 9)
-[System.Windows.Controls.Grid]::SetColumnSpan($footer, 4)
-
-
-# ---------------------------------------------------------
-# CORE FUNCTION: SHOW POPUP
-# ---------------------------------------------------------
-function Show-Popup($title, $message) {
-    try {
-        # Play sound if file exists
-        $wavPath = Join-Path $assetsPath "reminder.wav"
-        if (Test-Path $wavPath) {
-            try {
-                $player = New-Object System.Media.SoundPlayer $wavPath
-                $player.Play()
-            } catch {
-                Write-Warning "Error playing sound: $_"
-            }
-        }
-
-        # Create popup form
-        $form = New-Object System.Windows.Forms.Form
-        $form.Text = $title
-        $form.Width = 300
-        $form.Height = 150
-        $form.FormBorderStyle = 'FixedDialog'
-        $form.TopMost = $true
-        $form.BackColor = [System.Drawing.Color]::Black
-        $form.Opacity = 0.9
-        $form.StartPosition = 'Manual'
-        $form.ShowInTaskbar = $false 
-
-        # Position top right corner
-        $screenWidth = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width
-        $form.Left = $screenWidth - $form.Width - 10
-        $form.Top = 10
-
-        $label = New-Object System.Windows.Forms.Label
-        $label.Text = $message
-        $label.ForeColor = [System.Drawing.Color]::Yellow
-        $label.Font = New-Object System.Drawing.Font("Arial", 12, [System.Drawing.FontStyle]::Bold)
-        $label.TextAlign = 'MiddleCenter'
-        $label.Dock = 'Fill'
-        $form.Controls.Add($label) | Out-Null 
-
-        # Timer for auto-close (8 seconds)
-        $timer = New-Object System.Windows.Forms.Timer
-        $timer.Interval = 8000 
-
-        # CORE FIX: Link form to timer to prevent Null Reference error during close
-        $timer.Tag = $form
-
-        $timer.Add_Tick({
-            $this.Stop()
-            
-            # Retrieve the form from the timer's Tag
-            $myForm = $this.Tag
-
-            if ($myForm) {
-                $myForm.Close()
-                $myForm.Dispose()
-            }
-            
-            $this.Dispose()
-        })
-
-        $timer.Start()
-        $form.Show()
-
-    } catch {
-        Write-Warning "Error displaying popup: $_"
-    }
+$background = Read-Bitmap (Join-Path $assetsPath 'background.png')
+if ($null -ne $background) {
+    $brush = New-Object Windows.Media.ImageBrush
+    $brush.ImageSource = $background; $brush.Stretch = 'UniformToFill'
+    $ui.Root.Background = $brush
 }
-
-# ---------------------------------------------------------
-# CORE LOGIC: TIMERS AND BUTTONS
-# ---------------------------------------------------------
-
-# System timers (WPF DispatcherTimers)
-$coinsTimer = New-Object System.Windows.Threading.DispatcherTimer
-$coinsTimer.Add_Tick({ Show-Popup "Gold Coins Reminder" "Time to collect your Gold Coins!" })
-
-$afkTimer = New-Object System.Windows.Threading.DispatcherTimer
-$afkTimer.Add_Tick({ Show-Popup "AFK Reminder" "Move your character!" })
-
-# Helper function to set time interval with validation
-function Set-TimerInterval($timerObj, $textbox) {
-    $minutes = $null 
-    # Establecer el límite máximo de 2 horas (120 minutos)
-    $maxMinutes = 120
-    
-    # 1. Intentamos convertir el texto a un número
-    if ([double]::TryParse($textbox.Text, [ref]$minutes)) {
-        # 2. Validación de número positivo (> 0)
-        if ($minutes -le 0) {
-            [System.Windows.MessageBox]::Show("Please enter a positive number (minutes) greater than zero.","Input Error",'OK','Error') | Out-Null
-            return $false
-        }
-        
-        # 3. VALIDACIÓN DE LÍMITE MÁXIMO (2 HORAS)
-        if ($minutes -gt $maxMinutes) {
-            [System.Windows.MessageBox]::Show("The maximum allowed time is $maxMinutes minutes (2 hours). Please enter a smaller value.","Input Error",'OK','Error') | Out-Null
-            return $false
-        }
-
-        $timerObj.Interval = [TimeSpan]::FromMinutes($minutes)
-        return $true
-    } else {
-        # Si la conversión falla
-        [System.Windows.MessageBox]::Show("Please enter a valid number in minutes.","Input Error",'OK','Error') | Out-Null
-        return $false
-    }
-}
-
-# Coins Button Event
-$buttonCoins.Add_Click({
-    if (-not $buttonCoins.Tag) {
-        # Solo iniciar si la validación es exitosa
-        if (Set-TimerInterval $coinsTimer $inputCoins) {
-            $coinsTimer.Start()
-            $buttonCoins.Content = "Stop Coins Timer"
-            $buttonCoins.Tag = $true
-            $buttonCoins.Background = [System.Windows.Media.Brushes]::DarkRed
-            $buttonCoins.Foreground = [System.Windows.Media.Brushes]::White
-        }
-    } else {
-        $coinsTimer.Stop()
-        $buttonCoins.Content = "Start Coins Timer"
-        $buttonCoins.Tag = $false
-        $buttonCoins.Background = [System.Windows.Media.Brushes]::Black
-        $buttonCoins.Foreground = [System.Windows.Media.Brushes]::Yellow
-    }
+$xp = Read-Bitmap (Join-Path $assetsPath 'xp.png')
+if ($null -ne $xp) { $ui.XpImage.Source = $xp } else { $ui.XpImage.Visibility = 'Collapsed' }
+$icon = Read-Bitmap (Join-Path $assetsPath 'logo.ico')
+if ($null -ne $icon) { $window.Icon = $icon }
+$script:xpClicks = 0
+$ui.XpImage.Add_MouseLeftButtonDown({
+    $script:xpClicks++
+    if ($script:xpClicks -eq 13) {
+        $script:xpClicks = 0
+        Start-Process 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+        [Windows.MessageBox]::Show($window,$script:strings.Egg,$script:strings.Secret,'OK','Information') | Out-Null
+    }
 })
+$ui.Footer.Add_MouseLeftButtonUp({ Start-Process 'https://github.com/BraVRom' })
 
-# AFK Button Event
-$buttonAFK.Add_Click({
-    if (-not $buttonAFK.Tag) {
-        # Solo iniciar si la validación es exitosa
-        if (Set-TimerInterval $afkTimer $inputAFK) {
-            $afkTimer.Start()
-            $buttonAFK.Content = "Stop AFK Timer"
-            $buttonAFK.Tag = $true
-            $buttonAFK.Background = [System.Windows.Media.Brushes]::DarkRed
-            $buttonAFK.Foreground = [System.Windows.Media.Brushes]::White
-        }
-    } else {
-        $afkTimer.Stop()
-        $buttonAFK.Content = "Start AFK Timer"
-        $buttonAFK.Tag = $false
-        $buttonAFK.Background = [System.Windows.Media.Brushes]::Black
-        $buttonAFK.Foreground = [System.Windows.Media.Brushes]::Yellow
-    }
-})
-
-# Stop timers when main window closes
+$script:player = $null
+$wav = Join-Path $assetsPath 'reminder.wav'
+if (Test-Path -LiteralPath $wav -PathType Leaf) {
+    try { $script:player = New-Object System.Media.SoundPlayer $wav } catch { }
+}
+$script:popups = New-Object System.Collections.ArrayList
+function Show-Reminder([string]$title,[string]$message) {
+    try { if ($null -ne $script:player) { $script:player.Play() } } catch { }
+    $popup = New-Object Windows.Window
+    $popup.Title = $title; $popup.Width = 300; $popup.Height = 125
+    $popup.ResizeMode = 'NoResize'; $popup.Topmost = $true; $popup.ShowActivated = $false
+    $popup.ShowInTaskbar = $false; $popup.WindowStartupLocation = 'Manual'; $popup.Background = 'Black'; $popup.Owner = $window
+    $label = New-Object Windows.Controls.TextBlock
+    $label.Text = $message; $label.Foreground = 'Yellow'; $label.FontSize = 15; $label.FontWeight = 'Bold'
+    $label.TextWrapping = 'Wrap'; $label.TextAlignment = 'Center'; $label.VerticalAlignment = 'Center'; $label.Margin = '12'
+    $popup.Content = $label
+    $area = [Windows.SystemParameters]::WorkArea
+    $popup.Left = $area.Right - $popup.Width - 10
+    $popup.Top = [Math]::Min($area.Bottom - $popup.Height, $area.Top + 10 + ($script:popups.Count * 135))
+    $timer = New-Object Windows.Threading.DispatcherTimer
+    $timer.Interval = [TimeSpan]::FromSeconds(8); $timer.Tag = $popup
+    $popup.Tag = $timer
+    $popup.Add_Closed({ param($sender,$eventArgs) $sender.Tag.Stop(); $script:popups.Remove($sender) })
+    $timer.Add_Tick({ param($sender,$eventArgs) $sender.Stop(); if ($sender.Tag.IsVisible) { $sender.Tag.Close() } })
+    [void]$script:popups.Add($popup)
+    $popup.Show(); $timer.Start()
+}
+$coinsTimer = New-Object Windows.Threading.DispatcherTimer
+$afkTimer = New-Object Windows.Threading.DispatcherTimer
+$coinsTimer.Add_Tick({ Show-Reminder $script:strings.Coins $script:strings.CoinsAlert })
+$afkTimer.Add_Tick({ Show-Reminder $script:strings.Afk $script:strings.AfkAlert })
+function Update-Language {
+    $script:strings = if ($ui.Language.SelectedIndex -eq 1) { $translations.es } else { $translations.en }
+    $window.Title = $script:strings.Title
+    $ui.CoinsLabel.Text = $script:strings.Coins; $ui.AfkLabel.Text = $script:strings.Afk
+    $ui.CoinsUnit.Text = $script:strings.Min; $ui.AfkUnit.Text = $script:strings.Min
+    $ui.CoinsButton.Content = if ($coinsTimer.IsEnabled) { $script:strings.CoinsStop } else { $script:strings.CoinsStart }
+    $ui.AfkButton.Content = if ($afkTimer.IsEnabled) { $script:strings.AfkStop } else { $script:strings.AfkStart }
+    $ui.Pin.Content = $script:strings.Pin; $ui.Compact.Content = $script:strings.Compact
+}
+function Switch-Timer($timer,$inputBox,$button) {
+    if ($timer.IsEnabled) {
+        $timer.Stop(); $inputBox.IsEnabled = $true; $button.Background = 'Black'; $button.Foreground = 'Yellow'
+    } else {
+        $minutes = [double]0
+        if (-not [double]::TryParse($inputBox.Text,[ref]$minutes) -or [double]::IsNaN($minutes) -or [double]::IsInfinity($minutes) -or $minutes -le 0 -or $minutes -gt 120 -or [TimeSpan]::FromMinutes($minutes).TotalSeconds -lt 1) {
+            [Windows.MessageBox]::Show($window,$script:strings.Invalid,$script:strings.Error,'OK','Error') | Out-Null; return
+        }
+        $timer.Interval = [TimeSpan]::FromMinutes($minutes); $timer.Start()
+        $inputBox.IsEnabled = $false; $button.Background = 'DarkRed'; $button.Foreground = 'White'
+    }
+    Update-Language
+}
+function Update-Compact {
+    if ($ui.Compact.IsChecked) {
+        $window.Width = 300; $ui.ContentPanel.Margin = '8'; $ui.XpImage.Visibility = 'Collapsed'; $ui.Footer.Visibility = 'Collapsed'
+        foreach ($button in @($ui.CoinsButton,$ui.AfkButton)) { $button.Height = 28; $button.Margin = '0,1,0,3' }
+        foreach ($label in @($ui.CoinsLabel,$ui.AfkLabel)) { $label.Margin = '0,2,0,2' }
+    } else {
+        $window.Width = 340; $ui.ContentPanel.Margin = '18'; $ui.Footer.Visibility = 'Visible'
+        if ($null -ne $xp) { $ui.XpImage.Visibility = 'Visible' }
+        foreach ($button in @($ui.CoinsButton,$ui.AfkButton)) { $button.Height = 40; $button.Margin = '0,4,0,8' }
+        foreach ($label in @($ui.CoinsLabel,$ui.AfkLabel)) { $label.Margin = '0,6,0,5' }
+    }
+}
+$ui.Language.Add_SelectionChanged({ Update-Language })
+$ui.Pin.Add_Checked({ $window.Topmost = $true }); $ui.Pin.Add_Unchecked({ $window.Topmost = $false })
+$ui.Compact.Add_Checked({ Update-Compact }); $ui.Compact.Add_Unchecked({ Update-Compact })
+$ui.CoinsButton.Add_Click({ Switch-Timer $coinsTimer $ui.CoinsInput $ui.CoinsButton })
+$ui.AfkButton.Add_Click({ Switch-Timer $afkTimer $ui.AfkInput $ui.AfkButton })
 $window.Add_Closed({
-    $coinsTimer.Stop()
-    $afkTimer.Stop()
+    $coinsTimer.Stop(); $afkTimer.Stop()
+    foreach ($popup in @($script:popups.ToArray())) { if ($popup.IsVisible) { $popup.Close() } }
+    if ($null -ne $script:player) { $script:player.Stop(); $script:player.Dispose() }
 })
-
-# Show main window
+Update-Language
 $window.ShowDialog() | Out-Null
