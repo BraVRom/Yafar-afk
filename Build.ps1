@@ -1,31 +1,37 @@
-﻿# Build YAFAR on Windows PowerShell 5.1.
+﻿# Build a standalone YAFAR executable on Windows PowerShell 5.1.
 [CmdletBinding()]
-param([string]$Version = '1.1.0')
+param([string]$Version = '1.2.0')
 $ErrorActionPreference = 'Stop'
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a semantic version such as 1.1.0.' }
-if ($PSVersionTable.PSEdition -ne 'Desktop') { throw 'Run this script with Windows PowerShell 5.1 (powershell.exe).' }
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a semantic version such as 1.2.0.' }
+if ($PSVersionTable.PSEdition -ne 'Desktop') { throw 'Run with Windows PowerShell 5.1.' }
 $root = $PSScriptRoot
-foreach ($file in @('Yafar.ps1','Assets\logo.ico','Assets\background.png','Assets\xp.png','Assets\reminder.wav')) {
-    if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing required file: $file" }
+$source = [IO.File]::ReadAllText((Join-Path $root 'Yafar.ps1'))
+$marker = '$embeddedAssets = @{} # EMBEDDED_ASSETS'
+if ([regex]::Matches($source, [regex]::Escape($marker)).Count -ne 1) { throw 'Missing or duplicate embedded asset marker.' }
+$entries = foreach ($name in @('background.png','xp.png','logo.ico','reminder.wav')) {
+    $path = Join-Path (Join-Path $root 'Assets') $name
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing asset: $path" }
+    $data = [Convert]::ToBase64String([IO.File]::ReadAllBytes($path))
+    "    '$name' = '$data'"
 }
-$tokens = $null; $parseErrors = $null
-[void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'Yafar.ps1'), [ref]$tokens, [ref]$parseErrors)
-if ($parseErrors.Count -gt 0) { throw ($parseErrors | Out-String) }
+$source = $source.Replace($marker, ('$embeddedAssets = @{' + "`r`n" + ($entries -join "`r`n") + "`r`n}"))
 Import-Module ps2exe -ErrorAction Stop
 $dist = Join-Path $root 'dist'
 [void](New-Item -ItemType Directory -Path $dist -Force)
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('Yafar-build-' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $tmp)
 try {
+    $embeddedScript = Join-Path $tmp 'Yafar-embedded.ps1'
+    [IO.File]::WriteAllText($embeddedScript,$source,[Text.UTF8Encoding]::new($true))
+    $tokens = $null; $parseErrors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($embeddedScript,[ref]$tokens,[ref]$parseErrors)
+    if ($parseErrors.Count -gt 0) { throw ($parseErrors | Out-String) }
     $exe = Join-Path $tmp 'Yafar.exe'
-    Invoke-PS2EXE -InputFile (Join-Path $root 'Yafar.ps1') -OutputFile $exe -IconFile (Join-Path $root 'Assets\logo.ico') -NoConsole -STA -Title 'YAFAR' -Product 'YAFAR' -Version "$Version.0" -Company 'Br4hx'
-    if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or (Get-Item -LiteralPath $exe).Length -lt 1024) { throw 'Compilation did not produce a valid-sized executable.' }
-    Copy-Item -LiteralPath (Join-Path $root 'Assets') -Destination $tmp -Recurse
-    $zip = Join-Path $tmp "Yafar-v$Version-portable.zip"
-    Compress-Archive -LiteralPath @($exe,(Join-Path $tmp 'Assets')) -DestinationPath $zip -Force
+    Invoke-PS2EXE -InputFile $embeddedScript -OutputFile $exe -IconFile (Join-Path $root 'Assets\logo.ico') -NoConsole -STA -Title 'YAFAR' -Product 'YAFAR' -Version "$Version.0" -Company 'Br4hx'
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or (Get-Item -LiteralPath $exe).Length -lt 1024) { throw 'Compilation failed.' }
+    $target = Join-Path $dist "Yafar-v$Version.exe"
+    Copy-Item -LiteralPath $exe -Destination $target -Force
     Copy-Item -LiteralPath $exe -Destination (Join-Path $root 'Yafar.exe') -Force
-    $target = Join-Path $dist "Yafar-v$Version-portable.zip"
-    Copy-Item -LiteralPath $zip -Destination $target -Force
     $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $(Split-Path $target -Leaf)" | Set-Content -LiteralPath "$target.sha256" -Encoding ASCII
     Write-Host "Built: $target" -ForegroundColor Green

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0]
+
+### Changed
+- Single-file portable executable with embedded images, icon and sound.
+- Resources are loaded from memory without extracting files to disk.
+- Build script generates the standalone EXE and SHA256 checksum.
+- The original Assets directory remains available for source builds.
+
 ## [1.1.0]
 
 ### Added

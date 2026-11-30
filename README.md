@@ -23,7 +23,7 @@ YAFAR is a lightweight, portable Windows application that reminds Fortnite playe
 
 </details>
 
-These screenshots show the original interface. Version 1.1.0 adds language and display options.
+These screenshots show the original interface. Version 1.1.0 added language and display options, and version 1.2.0 embeds all resources.
 
 ## Features
 
@@ -33,29 +33,16 @@ These screenshots show the original interface. Version 1.1.0 adds language and d
 - Optional Always on Top mode.
 - English and Spanish support with instant language switching.
 - Compact mode for a smaller window.
-- Portable executable with no installation or administrator privileges required.
+- Single-file portable executable with embedded resources. No installation or administrator privileges required.
 
 ## Getting started
 
-1. Download the portable ZIP from [GitHub Releases](https://github.com/BraVRom/Yafar-afk/releases/latest).
-2. Extract the entire archive.
-3. Run `Yafar.exe`.
-4. Enter the desired intervals in minutes and start either timer or both.
-5. Select EN or ES, Always on Top or Compact mode as needed.
+1. Download `Yafar-v1.2.0.exe` from [GitHub Releases](https://github.com/BraVRom/Yafar-afk/releases/latest).
+2. Run the executable directly. No ZIP extraction or Assets folder required.
+3. Set the desired intervals in minutes and start either timer or both.
+4. Select EN or ES, Always on Top or Compact mode as needed.
 
-Keep the `Assets` folder next to the executable:
-
-```text
-YAFAR/
-|-- Yafar.exe
-`-- Assets/
-    |-- background.png
-    |-- xp.png
-    |-- logo.ico
-    `-- reminder.wav
-```
-
-Timers repeat until stopped. Exclusive fullscreen applications may cover the pinned window.
+All images, the icon and reminder sound are embedded in the executable. Timers repeat until stopped. Exclusive fullscreen applications may cover the pinned window.
 
 ## Requirements
 
@@ -83,7 +70,7 @@ Import-Module ps2exe
 .\Build.ps1
 ```
 
-The build script creates `Yafar.exe` in the project folder and a portable ZIP with its SHA256 checksum in `dist/`. PS2EXE is only required to build the application.
+The build creates `Yafar.exe` in the project folder and `Yafar-v1.2.0.exe` with its SHA256 checksum in `dist/`. All four resources are embedded at build time. The `Assets` folder is needed only for building or running from source. PS2EXE is only required to build the application.
 
 ## FAQ
 

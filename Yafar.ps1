@@ -7,6 +7,18 @@ if ([string]::IsNullOrWhiteSpace($basePath)) {
     $basePath = [IO.Path]::GetDirectoryName([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName)
 }
 $assetsPath = Join-Path $basePath 'Assets'
+# Build.ps1 replaces this empty table with Base64-encoded resources.
+$embeddedAssets = @{} # EMBEDDED_ASSETS
+function Open-Asset([string]$name) {
+    if ($embeddedAssets.ContainsKey($name)) {
+        return [IO.MemoryStream]::new([Convert]::FromBase64String($embeddedAssets[$name]), $false)
+    }
+    $path = Join-Path $assetsPath $name
+    if (Test-Path -LiteralPath $path -PathType Leaf) {
+        return [IO.MemoryStream]::new([IO.File]::ReadAllBytes($path), $false)
+    }
+    return $null
+}
 
 $translations = @{
     en = @{
@@ -73,23 +85,26 @@ $ui = @{}
 foreach ($name in @('Root','ContentPanel','XpImage','CoinsLabel','CoinsInput','CoinsUnit','CoinsButton','AfkLabel','AfkInput','AfkUnit','AfkButton','Language','Pin','Compact','Footer')) {
     $ui[$name] = $window.FindName($name)
 }
-function Read-Bitmap([string]$path) {
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+function Read-Bitmap([string]$name) {
+    $stream = $null
     try {
-        $bmp = New-Object Windows.Media.Imaging.BitmapImage
-        $bmp.BeginInit(); $bmp.CacheOption = 'OnLoad'; $bmp.UriSource = [Uri]$path; $bmp.EndInit(); $bmp.Freeze()
-        return $bmp
+        $stream = Open-Asset $name
+        if ($null -eq $stream) { return $null }
+        $frame = [Windows.Media.Imaging.BitmapFrame]::Create($stream, [Windows.Media.Imaging.BitmapCreateOptions]::None, [Windows.Media.Imaging.BitmapCacheOption]::OnLoad)
+        $frame.Freeze()
+        return $frame
     } catch { return $null }
+    finally { if ($null -ne $stream) { $stream.Dispose() } }
 }
-$background = Read-Bitmap (Join-Path $assetsPath 'background.png')
+$background = Read-Bitmap 'background.png'
 if ($null -ne $background) {
     $brush = New-Object Windows.Media.ImageBrush
     $brush.ImageSource = $background; $brush.Stretch = 'UniformToFill'
     $ui.Root.Background = $brush
 }
-$xp = Read-Bitmap (Join-Path $assetsPath 'xp.png')
+$xp = Read-Bitmap 'xp.png'
 if ($null -ne $xp) { $ui.XpImage.Source = $xp } else { $ui.XpImage.Visibility = 'Collapsed' }
-$icon = Read-Bitmap (Join-Path $assetsPath 'logo.ico')
+$icon = Read-Bitmap 'logo.ico'
 if ($null -ne $icon) { $window.Icon = $icon }
 $script:xpClicks = 0
 $ui.XpImage.Add_MouseLeftButtonDown({
@@ -103,10 +118,14 @@ $ui.XpImage.Add_MouseLeftButtonDown({
 $ui.Footer.Add_MouseLeftButtonUp({ Start-Process 'https://github.com/BraVRom' })
 
 $script:player = $null
-$wav = Join-Path $assetsPath 'reminder.wav'
-if (Test-Path -LiteralPath $wav -PathType Leaf) {
-    try { $script:player = New-Object System.Media.SoundPlayer $wav } catch { }
-}
+$script:soundStream = $null
+try {
+    $script:soundStream = Open-Asset 'reminder.wav'
+    if ($null -ne $script:soundStream) {
+        $script:player = [System.Media.SoundPlayer]::new($script:soundStream)
+        $script:player.Load()
+    }
+} catch { }
 $script:popups = New-Object System.Collections.ArrayList
 function Show-Reminder([string]$title,[string]$message) {
     try { if ($null -ne $script:player) { $script:player.Play() } } catch { }
@@ -176,6 +195,7 @@ $window.Add_Closed({
     $coinsTimer.Stop(); $afkTimer.Stop()
     foreach ($popup in @($script:popups.ToArray())) { if ($popup.IsVisible) { $popup.Close() } }
     if ($null -ne $script:player) { $script:player.Stop(); $script:player.Dispose() }
+    if ($null -ne $script:soundStream) { $script:soundStream.Dispose() }
 })
 Update-Language
 $window.ShowDialog() | Out-Null
